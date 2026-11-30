@@ -1,0 +1,7 @@
+Logs/
+results_per_log/
+*.zip
+*.pt
+*.pkl
+__pycache__/
+.pytest_cache/

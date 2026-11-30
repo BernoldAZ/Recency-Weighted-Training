@@ -1,0 +1,15 @@
+# Event logs (raw data is never committed)
+Suffix-Prediction/Logs/
+Suffix-Prediction/*.zip
+*.xes
+*.xes.gz
+
+# Generated data, models and results
+Suffix-Prediction/results_per_log/
+*.pt
+*.pkl
+
+# Python / tooling
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
