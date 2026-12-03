@@ -23,7 +23,7 @@ Usage (from Suffix-Prediction/):
     python run_all_chunks.py --no-train                       # re-evaluate saved models
 
 With docker (PowerShell, from Suffix-Prediction/):
-    docker run --rm -v "${PWD}:/app" --gpus all ppm-recency python3 run_all_chunks.py --run-ids 1 2 3 4 5 --workers 4
+    docker run -d --rm -v "${PWD}:/app" --gpus all ppm-recency python3 run_all_chunks.py --run-ids 1 --workers 11 --n-chunks 5
 
 Arguments
 ---------
