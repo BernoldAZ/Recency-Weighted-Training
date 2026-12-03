@@ -5,8 +5,12 @@ import pandas as pd
 import numpy as np 
 import torch 
 from torch.utils.data import TensorDataset, DataLoader
+import glob
+import json
 import os
 import pickle 
+
+from chunking import select_train_rows
 
 
 
@@ -73,7 +77,12 @@ def load_checkpoint(model, path_to_checkpoint, train_or_eval, lr):
         
     return model, optimizer, final_epoch_trained, final_loss
 
-def train_eval(log_name):
+def train_eval(log_name, 
+               run_id=1, 
+               train_set='full', 
+               results_dir=None, 
+               do_train=True, 
+               num_epochs=500):
     """Training and automatically evaluating the CRTP-LSTM benchmark 
     model with the parameters used in the SuTraN paper. 
 
@@ -84,7 +93,26 @@ def train_eval(log_name):
         the same string as the one specified for the `log_name` parameter 
         of the `log_to_tensors()` function in the 
         `Preprocessing\from_log_to_tensors.py` module. 
+    run_id : int, optional
+        Repetition index, also used as the random seed. By default 1.
+    train_set : str, optional
+        Training set to train on: 'full' (the whole training set) or
+        'chunk<i>of<k>' (the i-th of k chronological, equal-size (in
+        cases) chunks of the training set, 1 = oldest). The validation
+        and test sets are the same for every training set. By default
+        'full'.
+    results_dir : str or None, optional
+        Directory for checkpoints and results. By default
+        results_per_log/<log_name>/CRTP_LSTM_DA_<train_set>_run<run_id>.
+    do_train : bool, optional
+        If False, skip training and evaluate the checkpoint already
+        saved in `results_dir`. By default True.
+    num_epochs : int, optional
+        Maximum number of training epochs (early stopping still
+        applies). By default 500, as in the original script.
     """
+    data_dir = os.path.join('results_per_log', log_name)
+
     def load_dict(path_name):
         with open(path_name, 'rb') as file:
             loaded_dict = pickle.load(file)
@@ -94,36 +122,36 @@ def train_eval(log_name):
 
     # -----------------
     temp_string = log_name + '_cardin_dict.pkl'
-    temp_path = os.path.join(log_name, temp_string)
+    temp_path = os.path.join(data_dir, temp_string)
     cardinality_dict = load_dict(temp_path)
     num_activities = cardinality_dict['concept:name'] + 2
     print(num_activities)
 
     # cardinality list prefix categoricals 
     temp_string = log_name + '_cardin_list_prefix.pkl'
-    temp_path = os.path.join(log_name, temp_string)
+    temp_path = os.path.join(data_dir, temp_string)
     cardinality_list_prefix = load_dict(temp_path)
 
     temp_string = log_name + '_cardin_list_suffix.pkl'
-    temp_path = os.path.join(log_name, temp_string)
+    temp_path = os.path.join(data_dir, temp_string)
     # cardinality list suffix categoricals
     cardinality_list_suffix = load_dict(temp_path)
 
     temp_string = log_name + '_num_cols_dict.pkl'
-    temp_path = os.path.join(log_name, temp_string)
+    temp_path = os.path.join(data_dir, temp_string)
     # To retrieve the number of numerical featrues in the prefix and suffix events respectively 
     num_cols_dict = load_dict(temp_path)
 
     temp_string = log_name + '_cat_cols_dict.pkl'
-    temp_path = os.path.join(log_name, temp_string)
+    temp_path = os.path.join(data_dir, temp_string)
     cat_cols_dict = load_dict(temp_path)
 
     temp_string = log_name + '_train_means_dict.pkl'
-    temp_path = os.path.join(log_name, temp_string)
+    temp_path = os.path.join(data_dir, temp_string)
     train_means_dict = load_dict(temp_path)
 
     temp_string = log_name + '_train_std_dict.pkl'
-    temp_path = os.path.join(log_name, temp_string)
+    temp_path = os.path.join(data_dir, temp_string)
 
     train_std_dict = load_dict(temp_path)
 
@@ -144,22 +172,31 @@ def train_eval(log_name):
 
 
     # specifying path results and callbacks 
-    backup_path = os.path.join(log_name, "CRTP_LSTM_DA_results")
+    backup_path = results_dir or os.path.join(data_dir, "CRTP_LSTM_DA_{}_run{}".format(train_set, run_id))
     os.makedirs(backup_path, exist_ok=True)
 
 
     # Loading train, validation and test sets 
     # Training set 
-    temp_path = os.path.join(log_name, 'train_tensordataset.pt')
+    temp_path = os.path.join(data_dir, 'train_tensordataset.pt')
     train_dataset = torch.load(temp_path)
 
     # Validation set
-    temp_path = os.path.join(log_name, 'val_tensordataset.pt')
+    temp_path = os.path.join(data_dir, 'val_tensordataset.pt')
     val_dataset = torch.load(temp_path)
 
     # Test set 
-    temp_path = os.path.join(log_name, 'test_tensordataset.pt')
+    temp_path = os.path.join(data_dir, 'test_tensordataset.pt')
     test_dataset = torch.load(temp_path)
+
+    # Restrict the training set to `train_set` (all rows for 'full').
+    # Validation and test sets are left untouched.
+    train_rows, train_set_info = select_train_rows(data_dir, train_set)
+    train_rows = torch.from_numpy(train_rows)
+    train_dataset = tuple(tensor[train_rows] for tensor in train_dataset)
+    train_set_info.update({'log': log_name, 'model': 'CRTP_LSTM_DA', 'run_id': run_id})
+    with open(os.path.join(backup_path, 'train_set_info.json'), 'w') as file:
+        json.dump(train_set_info, file, indent=2)
 
 
     # Benchmark model needs left-padded prefix events instead of right padded 
@@ -195,7 +232,7 @@ def train_eval(log_name):
     # Initializing model 
     import random
     # Set a seed value
-    seed_value = 24
+    seed_value = run_id
 
     # Set Python random seed
     random.seed(seed_value)
@@ -242,29 +279,29 @@ def train_eval(log_name):
     
     # Training procedure 
     start_epoch = 0
-    num_epochs = 500 
     num_classes = num_activities 
     batch_interval = 1600
 
     from CRTP_LSTM.train_procedure_lstm import train_model
 
-    train_model(model, 
-                optimizer=optimizer, 
-                train_dataset=train_dataset, 
-                val_dataset=val_dataset, 
-                start_epoch=start_epoch, 
-                num_epochs=num_epochs,
-                num_classes=num_activities, 
-                batch_interval=batch_interval, 
-                path_name=backup_path, 
-                num_categoricals_pref=num_categoricals_pref, 
-                mean_std_ttne=mean_std_ttne,
-                mean_std_tsp=mean_std_tsp, 
-                mean_std_tss=mean_std_tss, 
-                mean_std_rrt=mean_std_rrt, 
-                batch_size=batch_size,
-                lr_scheduler_present=True, 
-                lr_scheduler=lr_scheduler)
+    if do_train:
+        train_model(model, 
+                    optimizer=optimizer, 
+                    train_dataset=train_dataset, 
+                    val_dataset=val_dataset, 
+                    start_epoch=start_epoch, 
+                    num_epochs=num_epochs,
+                    num_classes=num_activities, 
+                    batch_interval=batch_interval, 
+                    path_name=backup_path, 
+                    num_categoricals_pref=num_categoricals_pref, 
+                    mean_std_ttne=mean_std_ttne,
+                    mean_std_tsp=mean_std_tsp, 
+                    mean_std_tss=mean_std_tss, 
+                    mean_std_rrt=mean_std_rrt, 
+                    batch_size=batch_size,
+                    lr_scheduler_present=True, 
+                    lr_scheduler=lr_scheduler)
 
 
     
@@ -301,6 +338,12 @@ def train_eval(log_name):
     # The models are stored with the string underneath
     best_epoch_string = 'model_epoch_{}.pt'.format(int(epoch_value))
     best_epoch_path = os.path.join(backup_path, best_epoch_string)
+
+    # Keep only the best checkpoint of this run.
+    if do_train:
+        for path in glob.glob(os.path.join(backup_path, 'model_epoch_*.pt')):
+            if os.path.abspath(path) != os.path.abspath(best_epoch_path):
+                os.remove(path)
 
     # Loadd best model into memory again 
     model, _, _, _ = load_checkpoint(model, path_to_checkpoint=best_epoch_path, train_or_eval='eval', lr=0.002)
@@ -373,7 +416,8 @@ def train_eval(log_name):
     # test set instances (prefix-suffix pairs)
     avg_results_dict = {"MAE TTNE minutes" : avg_MAE_ttne_minutes, 
                         "DL sim" : avg_dam_lev, 
-                        "MAE RRT minutes" : avg_MAE_minutes_RRT}
+                        "MAE RRT minutes" : avg_MAE_minutes_RRT, 
+                        "best_epoch" : int(epoch_value)}
     path_name_average_results = os.path.join(results_path, 'averaged_results.pkl')
 
     

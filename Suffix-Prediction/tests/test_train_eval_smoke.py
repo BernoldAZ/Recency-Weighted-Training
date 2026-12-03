@@ -18,6 +18,11 @@ TRAIN_SETS = ['full', 'chunk1of2', 'chunk2of2']
 # model name -> (TRAIN_EVAL module, results dir prefix, needs tss_index)
 MODELS = {
     'SuTraN_NDA': ('TRAIN_EVAL_SUTRAN_NDA', 'SUTRAN_NDA', True),
+    'SuTraN_DA': ('TRAIN_EVAL_SUTRAN_DA', 'SUTRAN_DA', False),
+    'CRTP_LSTM_DA': ('TRAIN_EVAL_CRTP_LSTM_DA', 'CRTP_LSTM_DA', False),
+    'CRTP_LSTM_NDA': ('TRAIN_EVAL_CRTP_LSTM_ND', 'CRTP_LSTM_NDA', True),
+    'ED_LSTM': ('TRAIN_EVAL_ED_LSTM', 'ED_LSTM', True),
+    'SEP_LSTM': ('TRAIN_EVAL_SEP_LSTM', 'SEP_LSTM', True),
 }
 
 
@@ -98,3 +103,18 @@ def test_do_train_false_reevaluates_saved_checkpoint(model, data_root):
     assert after['best_epoch'] == before['best_epoch']
     assert after['DL sim'] == pytest.approx(before['DL sim'])
     assert len(glob.glob(str(run_dir / 'model_epoch_*.pt'))) == 1
+
+
+def test_collector_one_row_per_model_and_train_set(data_root):
+    """Checkpoint C: 6 models x 3 train sets -> 18 collector rows."""
+    from results_collector import collect_results
+    log_dir = data_root / 'results_per_log' / LOG_NAME
+    for model, (_, prefix, _) in MODELS.items():
+        for train_set in TRAIN_SETS:
+            if not (log_dir / f'{prefix}_{train_set}_run1' / 'TEST_SET_RESULTS' / 'averaged_results.pkl').is_file():
+                _train(model, data_root, train_set)
+
+    df = collect_results(root=str(data_root))
+    assert len(df) == len(MODELS) * len(TRAIN_SETS) == 18
+    assert set(df['model']) == set(MODELS)
+    assert df[['best_epoch', 'test_DL_sim', 'test_MAE_RRT_min', 'test_MAE_TTNE_min']].notna().all().all()

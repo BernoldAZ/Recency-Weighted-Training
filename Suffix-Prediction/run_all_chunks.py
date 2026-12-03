@@ -54,12 +54,11 @@ from datetime import datetime
 
 MODELS = [
     "SuTraN_NDA",
-    # Ported in later tasks:
-    # "SuTraN_DA",
-    # "CRTP_LSTM_DA",
-    # "CRTP_LSTM_NDA",
-    # "ED_LSTM",
-    # "SEP_LSTM",
+    "SuTraN_DA",
+    "CRTP_LSTM_DA",
+    "CRTP_LSTM_NDA",
+    "ED_LSTM",
+    "SEP_LSTM",
 ]
 
 EVENT_LOGS = [
