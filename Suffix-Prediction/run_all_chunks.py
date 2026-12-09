@@ -23,7 +23,7 @@ Usage (from Suffix-Prediction/):
     python run_all_chunks.py --no-train                       # re-evaluate saved models
 
 With docker (PowerShell, from Suffix-Prediction/):
-    docker run -d --rm -v "${PWD}:/app" --gpus all ppm-recency python3 run_all_chunks.py --run-ids 1 --workers 11 --n-chunks 5
+    docker run -d --rm -v "${PWD}:/app" --gpus all ppm-recency python3 run_all_chunks.py --run-ids 1 --workers 6 --n-chunks 5
 
 Arguments
 ---------
@@ -54,11 +54,11 @@ from datetime import datetime
 
 MODELS = [
     "SuTraN_NDA",
-    "SuTraN_DA",
-    "CRTP_LSTM_DA",
     "CRTP_LSTM_NDA",
     "ED_LSTM",
     "SEP_LSTM",
+    "SuTraN_DA",
+    "CRTP_LSTM_DA",
 ]
 
 EVENT_LOGS = [
