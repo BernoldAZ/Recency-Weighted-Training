@@ -1,0 +1,8 @@
+Logs/
+results_per_log/
+transformation/
+earliness_analysis/
+ablation_study/
+**/__pycache__/
+.pytest_cache/
+*.zip

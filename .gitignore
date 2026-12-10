@@ -4,10 +4,36 @@ Suffix-Prediction/*.zip
 *.xes
 *.xes.gz
 
+RemainingTime-Prediction/Logs/
+
 # Generated data, models and results
 Suffix-Prediction/results_per_log/
+RemainingTime-Prediction/results_per_log/
 *.pt
 *.pkl
+
+# Original PGTNet repo files this project does not use. They stay on disk as
+# reference; only the files our code is ported from are versioned (GTconvertor.py
+# + PGTNetutils.py, baselines/, the edge encoders and main.py in scripts/, the
+# default PGTNet config, holdout_results/README.md), plus LICENSE and README.md.
+RemainingTime-Prediction/transformation/
+RemainingTime-Prediction/earliness_analysis/
+RemainingTime-Prediction/ablation_study/
+RemainingTime-Prediction/conversion_configs/
+RemainingTime-Prediction/inference_configs/
+RemainingTime-Prediction/training_configs/*
+!RemainingTime-Prediction/training_configs/bpic2015m1-GPS+LapPE+RWSE-ckptbest.yaml
+RemainingTime-Prediction/holdout_results/*.yaml
+RemainingTime-Prediction/scripts/GTeventlogHandler.py
+RemainingTime-Prediction/scripts/master_loader.py
+RemainingTime-Prediction/data-acquisition.py
+RemainingTime-Prediction/downloaded-datasets.yaml
+RemainingTime-Prediction/4TU-links.yaml
+RemainingTime-Prediction/file_transfer.py
+RemainingTime-Prediction/ResultHandler.py
+RemainingTime-Prediction/PGTNet-Architecture.png
+RemainingTime-Prediction/.gitattributes
+RemainingTime-Prediction/__init__.py
 
 # Python / tooling
 __pycache__/
