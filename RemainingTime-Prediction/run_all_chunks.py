@@ -17,10 +17,11 @@ are stored in results_per_log/<log>/<MODEL>_<train_set>_run<N>/. A job is
 skipped when its test_results.json already exists, so it is safe to re-run
 after an interruption. Logs without a prefix table are first built from
 Logs/<log>.(xes.gz|xes|csv) with create_general_data.py, missing model
-encodings are added to existing logs, and logs without
-ggnn/best_params.json get the GGNN search (ggnn_search.py) before any job
-starts. A model without an encoding for a log (DALSTM for logs not in
-baselines/dalstm/preprocessing_config.yaml) is skipped for that log.
+encodings are added to existing logs. Logs without ggnn/best_params.json
+get the GGNN search (ggnn_search.py) as the first jobs of the pool, in
+parallel with each other and with the other models' jobs; a log's GGNN jobs
+start once its search has finished. A model without an encoding for a log is
+skipped for that log.
 
 Usage (from RemainingTime-Prediction/):
     python run_all_chunks.py                                  # run 1, 1 worker
@@ -100,8 +101,8 @@ _MODULE_MAP = {
     "GGNN":   "TRAIN_EVAL_GGNN",
 }
 
-# Ax trials of the GGNN search pre-phase (SPEC Design Choice D).
-GGNN_TRIALS = 100
+# Ax trials of the GGNN search, once per log (SPEC Design Choice D).
+GGNN_TRIALS = 50
 
 # Cap on CPU threads per job (OMP_NUM_THREADS; an explicitly set value wins).
 MAX_THREADS_PER_JOB = 4
@@ -288,22 +289,20 @@ def _run_preprocessing(root, event_logs, models):
             print(f"[DATA-ERROR] {log_name}\n{traceback.format_exc()}", flush=True)
 
 
-def _run_ggnn_search(root, event_logs, n_trials, num_epochs):
-    """Run the GGNN hyperparameter search (ggnn_search.py) for every log
-    with a GGNN encoding but no ggnn/best_params.json, before the pool
-    starts, so parallel jobs never race on it. --force does not rerun it."""
-    for log_name in event_logs:
-        if not data_exists(root, log_name, "GGNN") or ggnn_params_exist(root, log_name):
-            continue
-        print(f"[GGNN-SEARCH-RUNNING] {log_name} ({n_trials} trials)", flush=True)
-        code = (_preamble(root)
-                + "from ggnn_search import search\n"
-                + f"search({log_name!r}, n_trials={n_trials}, num_epochs={num_epochs!r})\n")
-        try:
-            _run_subprocess(code, root)
-            print(f"[GGNN-SEARCH-DONE] {log_name}", flush=True)
-        except Exception:
-            print(f"[GGNN-SEARCH-ERROR] {log_name}\n{traceback.format_exc()}", flush=True)
+def _run_ggnn_search(root, log_name, n_trials, num_epochs):
+    """The GGNN hyperparameter search (ggnn_search.py) of one log, as a pool
+    job. Each search writes only its own log's ggnn/best_params.json, so
+    searches of different logs run in parallel; the log's GGNN jobs are only
+    submitted once it has finished (see run_all)."""
+    print(f"[GGNN-SEARCH-RUNNING] {log_name} ({n_trials} trials)", flush=True)
+    code = (_preamble(root)
+            + "from ggnn_search import search\n"
+            + f"search({log_name!r}, n_trials={n_trials}, num_epochs={num_epochs!r})\n")
+    try:
+        _run_subprocess(code, root)
+        print(f"[GGNN-SEARCH-DONE] {log_name}", flush=True)
+    except Exception:
+        print(f"[GGNN-SEARCH-ERROR] {log_name}\n{traceback.format_exc()}", flush=True)
 
 
 def run_all(run_ids=(1,), models=None, event_logs=None, train_sets=None,
@@ -335,7 +334,7 @@ def run_all(run_ids=(1,), models=None, event_logs=None, train_sets=None,
         Cap on training epochs; None keeps each model's default. Also caps
         the epochs per trial of the GGNN search.
     ggnn_trials : int
-        Ax trials of the GGNN search pre-phase (lower only for tests).
+        Ax trials of each GGNN search (lower only for tests).
     """
     run_ids = list(run_ids)
     models = list(models or MODELS)
@@ -359,26 +358,44 @@ def run_all(run_ids=(1,), models=None, event_logs=None, train_sets=None,
     # Step 1: preprocessing and missing encodings (once)
     _run_preprocessing(root, event_logs, models)
 
-    # Step 2: GGNN hyperparameters, once per log
-    if "GGNN" in models:
-        _run_ggnn_search(root, event_logs, ggnn_trials, num_epochs)
+    # Logs whose GGNN search must run first (once per log; --force does not rerun it).
+    search_logs = [log for log in event_logs if "GGNN" in models
+                   and data_exists(root, log, "GGNN") and not ggnn_params_exist(root, log)]
 
-    # Step 3: one global pool over all jobs
+    # Step 2: one global pool. The GGNN searches are submitted first, then
+    # every job except the GGNN jobs of logs still being searched; those are
+    # submitted as soon as their log's search has finished.
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {}
+        futures, waiting = {}, {log: [] for log in search_logs}
+        for log_name in search_logs:
+            futures[pool.submit(_run_ggnn_search, root, log_name, ggnn_trials,
+                                num_epochs)] = ('search', log_name)
         for run_id in run_ids:
             pf = progress_file or os.path.join(root, f'run_all_chunks_progress_run{run_id}.log')
             for log_name in event_logs:
                 for model in models:
                     for train_set in train_sets:
-                        fut = pool.submit(_run_job, root, model, log_name, train_set, run_id,
-                                          pf, do_train, force, num_epochs)
-                        futures[fut] = (run_id, model, log_name, train_set)
-        for fut in concurrent.futures.as_completed(futures):
-            try:
-                fut.result()
-            except Exception:
-                print(f"[JOB-FATAL] {futures[fut]}\n{traceback.format_exc()}", flush=True)
+                        args = (root, model, log_name, train_set, run_id,
+                                pf, do_train, force, num_epochs)
+                        if model == "GGNN" and log_name in waiting:
+                            waiting[log_name].append(args)
+                        else:
+                            futures[pool.submit(_run_job, *args)] = args[1:5]
+        pending = set(futures)
+        while pending:
+            done, pending = concurrent.futures.wait(
+                pending, return_when=concurrent.futures.FIRST_COMPLETED)
+            for fut in done:
+                try:
+                    fut.result()
+                except Exception:
+                    print(f"[JOB-FATAL] {futures[fut]}\n{traceback.format_exc()}", flush=True)
+                kind, log_name = futures[fut][:2]
+                if kind == 'search':
+                    for args in waiting.pop(log_name):
+                        new = pool.submit(_run_job, *args)
+                        futures[new] = args[1:5]
+                        pending.add(new)
 
 
 # ---------------------------------------------------------------------------

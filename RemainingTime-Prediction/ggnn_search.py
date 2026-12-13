@@ -29,8 +29,8 @@ from torch_geometric.nn import GatedGraphConv, global_mean_pool
 from TRAIN_EVAL_GGNN import PrefixGraphs, my_collate, set_random_seed
 from rt_encoding.ggnn_graphs import width_options
 
-N_TRIALS = 100
-TRIAL_EPOCHS = 100
+N_TRIALS = 30
+TRIAL_EPOCHS = 50
 TRIAL_PATIENCE = 10
 AX_SEED = 123
 SEARCH_SEED = 42             # the original runs its search under seed 42
