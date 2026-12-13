@@ -1,0 +1,12 @@
+# Added by the Recency-Weighted Training project (2026-12-10, SPEC Decision 5);
+# not part of the original PGTNet repo. Excluded: identifiers, constant columns,
+# the indexed per-declaration/payment columns (*_0 ... *_16), ProjectNumber
+# (586 values, 17% unseen in test) and TotalDeclared / Overspent / OverspentAmount
+# (they summarize declarations made later in the case).
+dataset_name: PermitLog.xes
+event_attributes: ['org:resource', 'org:role'] # categorical event attributes
+event_num_att: []  # numerical event attributes
+case_attributes: ['OrganizationalEntity', 'TaskNumber', 'ActivityNumber', 'BudgetNumber'] # categorical case attributes: enter name of attributes without 'case:'
+case_num_att: ['RequestedBudget'] # numerical case attributes: enter name of attributes without 'case:'
+train_val_test_ratio: [0.64, 0.16, 0.2]
+target_normalization: True

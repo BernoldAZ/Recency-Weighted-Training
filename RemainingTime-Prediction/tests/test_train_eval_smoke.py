@@ -19,8 +19,11 @@ CONTRACT_FILES = ['train_set_info.json', 'test_predictions.csv', 'test_results.j
 MODELS = {'DUMMY': ('TRAIN_EVAL_DUMMY', 'DUMMY'),
           'DALSTM': ('TRAIN_EVAL_DALSTM', 'DALSTM'),
           'PT': ('TRAIN_EVAL_PT', 'PT'),
-          'GGNN': ('TRAIN_EVAL_GGNN', 'GGNN')}
-NEURAL = ['DALSTM', 'PT', 'GGNN']
+          'GGNN': ('TRAIN_EVAL_GGNN', 'GGNN'),
+          'PGTNET': ('TRAIN_EVAL_PGTNET', 'PGTNET')}
+NEURAL = ['DALSTM', 'PT', 'GGNN', 'PGTNET']
+PGTNET_ATTRS = {'event_attributes': ['org:resource'], 'event_num_att': ['amount'],
+                'case_attributes': ['case:Type'], 'case_num_att': ['case:Budget']}
 
 
 @pytest.fixture(scope='module')
@@ -31,7 +34,7 @@ def root(tmp_path_factory):
     log_path = root / 'synth.csv'
     make_synthetic_log().to_csv(log_path, index=False)
     construct_datasets(str(log_path), LOG_NAME, root_dir=str(root), plot=False,
-                       dalstm_attributes=['org:resource'])
+                       dalstm_attributes=['org:resource'], pgtnet_attributes=PGTNET_ATTRS)
     return root
 
 
@@ -62,7 +65,7 @@ def test_train_eval_writes_contract(model, root, monkeypatch):
             (preds['y_true_days'] - preds['y_pred_days']).abs().mean())
         assert np.isfinite(results['val_MAE_days'])
         assert np.isfinite(preds['y_pred_days']).all()
-        n_ckpt = len(list(run_dir.glob('*.pt')))
+        n_ckpt = len(list(run_dir.glob('*.pt'))) + len(list(run_dir.glob('ckpt/*.ckpt')))
         if model in NEURAL:
             assert n_ckpt == 1 and results['best_epoch'] == 1 and results['stopped_epoch'] == 1
             assert (run_dir / 'training_curve.csv').is_file()
@@ -85,6 +88,30 @@ def test_no_train_reevaluates_checkpoint(model, root, monkeypatch):
     retrained = m.train_eval(LOG_NAME, run_id=2, train_set='chunk1of2', num_epochs=1,
                              results_dir=str(root / f'{prefix}_repeat'))
     assert retrained['test_MAE_days'] == pytest.approx(first['test_MAE_days'], rel=1e-5)
+
+
+def test_pgtnet_early_stopping(root, monkeypatch):
+    """Patience 2, no warm-up and a flat validation curve: epoch 1 is the
+    best, epochs 2 and 3 do not improve, training stops after epoch 3."""
+    import TRAIN_EVAL_PGTNET
+    from graphgps_adapter import train as pgt_train
+    from torch_geometric.graphgym.config import cfg
+    monkeypatch.chdir(root)
+    build = TRAIN_EVAL_PGTNET.build_config
+
+    def build_short(*args, **kwargs):
+        out = build(*args, **kwargs)
+        cfg.optim.num_warmup_epochs = 0
+        cfg.pgtnet.patience = 2
+        return out
+
+    monkeypatch.setattr(TRAIN_EVAL_PGTNET, 'build_config', build_short)
+    monkeypatch.setattr(pgt_train, 'validate', lambda *args: 1.0)
+    results = TRAIN_EVAL_PGTNET.train_eval(LOG_NAME, run_id=3, train_set='full', num_epochs=10)
+    assert results['best_epoch'] == 1 and results['stopped_epoch'] == 3
+    run_dir = root / 'results_per_log' / LOG_NAME / 'PGTNET_full_run3'
+    assert [p.name for p in run_dir.glob('ckpt/*.ckpt')] == ['0.ckpt']
+    assert len(pd.read_csv(run_dir / 'training_curve.csv')) == 3
 
 
 def test_dummy_per_length_means_with_fallback():

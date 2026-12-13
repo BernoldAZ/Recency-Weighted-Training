@@ -12,7 +12,8 @@ written to results_per_log/<log_name>/ next to this file:
 - events.pkl            the retained events with a 'split' column (input of
                         the model encoders)
 - prefixes.parquet      the shared prefix table (rt_encoding/prefixes.py)
-- dalstm/, pt/, ggnn/   one encoding per model, fitted on the training set
+- dalstm/, pt/, ggnn/,  one encoding per model, fitted on the training set
+  pgtnet/
                         (rt_encoding/; see `build_encodings`)
 - <log>_preferred_split.png
 
@@ -318,6 +319,7 @@ def _construct_datasets(
     # Model encodings
     encodings=True,
     dalstm_attributes=None,
+    pgtnet_attributes=None,
 ):
     """Load an event log, split it into unbiased train / val / test cases and
     build the shared prefix table.
@@ -357,6 +359,10 @@ def _construct_datasets(
     dalstm_attributes : list of str or None
         DALSTM event attributes; None = the log's entry in
         baselines/dalstm/preprocessing_config.yaml.
+    pgtnet_attributes : dict or None
+        PGTNet attribute lists (keys as in rt_encoding/pgtnet_graphs.py
+        ATTRIBUTE_KEYS, case attributes with their 'case:' prefix); None =
+        the log's file in conversion_configs/.
 
     Returns
     -------
@@ -468,7 +474,8 @@ def _construct_datasets(
 
     # 10. Model encodings
     if encodings:
-        build_encodings(output_directory, dalstm_attributes=dalstm_attributes, force=True)
+        build_encodings(output_directory, dalstm_attributes=dalstm_attributes,
+                        pgtnet_attributes=pgtnet_attributes, force=True)
     return counts
 
 
@@ -477,7 +484,7 @@ def _construct_datasets(
 # ─────────────────────────────────────────────
 
 # Model -> folder of its encoding under results_per_log/<log>/.
-ENCODING_DIRS = {'DALSTM': 'dalstm', 'PT': 'pt', 'GGNN': 'ggnn'}
+ENCODING_DIRS = {'DALSTM': 'dalstm', 'PT': 'pt', 'GGNN': 'ggnn', 'PGTNET': 'pgtnet'}
 
 
 def encoding_exists(log_dir, model):
@@ -488,7 +495,8 @@ def encoding_exists(log_dir, model):
     return os.path.isfile(os.path.join(log_dir, ENCODING_DIRS[model], 'meta.json'))
 
 
-def build_encodings(log_dir, models=None, dalstm_attributes=None, force=False):
+def build_encodings(log_dir, models=None, dalstm_attributes=None, pgtnet_attributes=None,
+                    force=False):
     """Build the model encodings of a log from its module-1 outputs
     (events.pkl, prefixes.parquet, split_meta.json), without re-splitting.
 
@@ -502,10 +510,14 @@ def build_encodings(log_dir, models=None, dalstm_attributes=None, force=False):
         DALSTM event attributes. None = the log's entry in
         baselines/dalstm/preprocessing_config.yaml; a log without an entry
         gets no DALSTM encoding.
+    pgtnet_attributes : dict or None
+        PGTNet attribute lists. None = the log's file in conversion_configs/
+        (rt_encoding/pgtnet_graphs.py); a log without one gets no PGTNet
+        encoding.
     force : bool
         Rebuild encodings that already exist.
     """
-    from rt_encoding import dalstm_tensors, ggnn_graphs, pt_tensors
+    from rt_encoding import dalstm_tensors, ggnn_graphs, pgtnet_graphs, pt_tensors
 
     todo = [m for m in (models or ENCODING_DIRS) if m in ENCODING_DIRS
             and (force or not encoding_exists(log_dir, m))]
@@ -530,6 +542,13 @@ def build_encodings(log_dir, models=None, dalstm_attributes=None, force=False):
             pt_tensors.build(events, prefixes, meta, out_dir)
         elif model == 'GGNN':
             ggnn_graphs.build(events, prefixes, meta, out_dir)
+        elif model == 'PGTNET':
+            attrs = pgtnet_attributes or pgtnet_graphs.attributes(log_name)
+            if attrs is None:
+                print(f"PGTNET: no conversion config for '{log_name}' "
+                      f"(conversion_configs/); encoding skipped.")
+                continue
+            pgtnet_graphs.build(events, prefixes, meta, out_dir, attrs)
         print(f"{model} encoding saved to '{out_dir}/'")
 
 

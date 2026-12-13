@@ -67,6 +67,7 @@ MODELS = [
     "DALSTM",
     "PT",
     "GGNN",
+    "PGTNET",
 ]
 
 EVENT_LOGS = [
@@ -91,6 +92,7 @@ _RESULT_PREFIX = {
     "DALSTM": "DALSTM",
     "PT":     "PT",
     "GGNN":   "GGNN",
+    "PGTNET": "PGTNET",
 }
 
 # Model name -> TRAIN_EVAL_*.py module.
@@ -99,6 +101,7 @@ _MODULE_MAP = {
     "DALSTM": "TRAIN_EVAL_DALSTM",
     "PT":     "TRAIN_EVAL_PT",
     "GGNN":   "TRAIN_EVAL_GGNN",
+    "PGTNET": "TRAIN_EVAL_PGTNET",
 }
 
 # Ax trials of the GGNN search, once per log (SPEC Design Choice D).

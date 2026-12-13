@@ -14,12 +14,11 @@ RemainingTime-Prediction/results_per_log/
 
 # Original PGTNet repo files this project does not use. They stay on disk as
 # reference; only the files our code is ported from are versioned (GTconvertor.py
-# + PGTNetutils.py, baselines/, the edge encoders and main.py in scripts/, the
+# + PGTNetutils.py, baselines/, conversion_configs/, the edge encoders and main.py in scripts/, the
 # default PGTNet config, holdout_results/README.md), plus LICENSE and README.md.
 RemainingTime-Prediction/transformation/
 RemainingTime-Prediction/earliness_analysis/
 RemainingTime-Prediction/ablation_study/
-RemainingTime-Prediction/conversion_configs/
 RemainingTime-Prediction/inference_configs/
 RemainingTime-Prediction/training_configs/*
 !RemainingTime-Prediction/training_configs/bpic2015m1-GPS+LapPE+RWSE-ckptbest.yaml

@@ -3,10 +3,11 @@ validation set (SPEC Design Choice D).
 
 Ported from baselines/GGNN/GGNN.py: `GGNN_model`, `net_train`,
 `model_evaluate` and the Ax search of `main()` (`train_evaluate`, the search
-space, `random_seed=123`, 100 trials, patience 10, max 100 epochs per trial,
-the best arm = the trial with the lowest observed validation MAE). The width
-options follow `rt_encoding.ggnn_graphs.width_options` instead of the
-original's BPIC15 name check.
+space, `random_seed=123`, patience 10, the best arm = the trial with the
+lowest observed validation MAE). The width options follow
+`rt_encoding.ggnn_graphs.width_options` instead of the original's BPIC15 name
+check. Changed for compute (SPEC Design Choice D): 30 trials instead of 100,
+and at most 50 epochs per trial instead of 100.
 
 Writes results_per_log/<log>/ggnn/best_params.json, which every GGNN run of
 the log (full and all chunks, all seeds) reads.
